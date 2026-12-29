@@ -575,26 +575,47 @@ void RunTabletThread() {
 	const chrono::seconds reinitInterval(3);
 
 	while (g_tabletThreadRunning.load(memory_order_relaxed)) {
-		unique_lock<recursive_mutex> runtimeLock(g_runtimeMutex);
+		UCHAR rawReport[1024];
+		memset(rawReport, 0, sizeof(rawReport));
+		int reportLen = 0;
+		bool readDebug = false;
 
-		if (g_forceReinit.exchange(false) && tablet->isOpen) {
-			tablet->CloseDevice();
-		}
-		if (!tablet->isOpen) {
-			auto sinceLast = chrono::high_resolution_clock::now() - lastReinitAttempt;
-			if (sinceLast >= reinitInterval) {
-				lastReinitAttempt = chrono::high_resolution_clock::now();
-				if (tablet->ReopenDevice() && tablet->Init()) {
-					LOG_INFO("Tablet reconnected.\n");
-					LogStatus();
-				}
+		// Do the blocking HID read WITHOUT g_runtimeMutex: when the pen is out
+		// of range ReadFile waits indefinitely, and holding the runtime lock
+		// there blocked all GUI commands (Mode, Sensitivity, ...) until restart.
+		{
+			unique_lock<recursive_mutex> runtimeLock(g_runtimeMutex);
+
+			if (g_forceReinit.exchange(false) && tablet->isOpen) {
+				tablet->CloseDevice();
 			}
-			runtimeLock.unlock();
-			platform::SleepMs(200);
+			if (!tablet->isOpen) {
+				auto sinceLast = chrono::high_resolution_clock::now() - lastReinitAttempt;
+				if (sinceLast >= reinitInterval) {
+					lastReinitAttempt = chrono::high_resolution_clock::now();
+					if (tablet->ReopenDevice() && tablet->Init()) {
+						LOG_INFO("Tablet reconnected.\n");
+						LogStatus();
+					}
+				}
+				runtimeLock.unlock();
+				platform::SleepMs(200);
+				continue;
+			}
+
+			reportLen = tablet->settings.reportLength;
+			readDebug = tablet->debugEnabled;
+		}
+
+		if (reportLen <= 0 || reportLen > (int)sizeof(rawReport)) {
+			platform::SleepMs(10);
 			continue;
 		}
 
-		status = tablet->ReadPosition();
+		bool readOk = tablet->Read(rawReport, reportLen, readDebug);
+
+		unique_lock<recursive_mutex> runtimeLock(g_runtimeMutex);
+		status = readOk ? tablet->ProcessReport(rawReport, reportLen) : -1;
 
 		// fine (0.5ms) timer only while reports actually flow; held forever it
 		// raises the OS tick rate 4x system-wide and throttles machines
@@ -864,7 +885,7 @@ void RunTabletThread() {
 					vmulti->InvalidateRelativeData();
 				}
 
-				vmulti->CreateReport(tablet->state.buttons, x, y, tablet->state.pressure);
+				vmulti->CreateReport(tablet->state.buttons, x, y, tablet->state.pressure, tablet->state.isValid);
 
 				WritePenReport(false);
 
@@ -1019,7 +1040,8 @@ static void FilterTimerCallback(unsigned int wTimerID, unsigned int msg,
 			buttons,
 			position.x,
 			position.y,
-			pressure
+			pressure,
+			stateValid
 		);
 
 		if (!stateValid) {

@@ -95,7 +95,7 @@ public:
 	void InvalidateRelativeData();
 	void UpdateMonitorInfo();
 	void SetMonitorInfo(double primaryWidth, double primaryHeight, double virtualWidth, double virtualHeight, double virtualX, double virtualY);
-	void CreateReport(BYTE buttons, double x, double y, double pressure);
+	void CreateReport(BYTE buttons, double x, double y, double pressure, bool positionValid = true);
 	int ResetReport();
 	int WriteReport();
 

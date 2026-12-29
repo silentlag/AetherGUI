@@ -134,9 +134,9 @@ public:
 	void EnableDigitizerFallback();
 	void PushPluginUnitScales();
 
-	int ReadPosition();
+	int ProcessReport(UCHAR *buffer, int reportLen);
 	bool Write(void *buffer, int length);
-	bool Read(void *buffer, int length);
+	bool Read(void *buffer, int length, bool logDebug = false);
 	void CloseDevice();
 	bool ReopenDevice();
 

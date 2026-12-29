@@ -1024,9 +1024,7 @@ bool Tablet::IsConfigured() {
 
 
 
-int Tablet::ReadPosition() {
-
-	UCHAR buffer[1024];
+int Tablet::ProcessReport(UCHAR *buffer, int reportLen) {
 
 	UCHAR *data;
 
@@ -1034,17 +1032,8 @@ int Tablet::ReadPosition() {
 
 
 
-	memset(buffer, 0, sizeof(buffer));
-
-	int reportLen = settings.reportLength;
-	if (reportLen <= 0 || reportLen > (int)sizeof(buffer)) {
+	if (reportLen <= 0 || reportLen > 1024) {
 		return Tablet::PacketPositionInvalid;
-	}
-
-	if (!this->Read(buffer, reportLen)) {
-
-		return -1;
-
 	}
 
 
@@ -1077,7 +1066,7 @@ int Tablet::ReadPosition() {
 
 	}
 
-	if (reportOffset < 0 || reportOffset >= reportLen || reportOffset > (int)sizeof(buffer) - 32) {
+	if (reportOffset < 0 || reportOffset >= reportLen || reportOffset > 1024 - 32) {
 		return Tablet::PacketPositionInvalid;
 	}
 
@@ -1097,7 +1086,7 @@ int Tablet::ReadPosition() {
 
 			? hidDevice->inputReportLength
 
-			: settings.reportLength;
+			: reportLen;
 
 
 
@@ -1251,7 +1240,7 @@ int Tablet::ReadPosition() {
 
 	if (settings.type == TabletSettings::TypeWacomIntuos) {
 
-		if (settings.reportLength == 11 && settings.reportOffset == 0) {
+		if (reportLen == 11 && settings.reportOffset == 0) {
 
 			data = buffer + 1;
 
@@ -1269,13 +1258,14 @@ int Tablet::ReadPosition() {
 
 
 
+
 	}
 
 	else if (settings.type == TabletSettings::TypeWacom4100) {
 
 
 
-		if (settings.reportLength == 193) {
+		if (reportLen == 193) {
 
 			data = buffer + 1;
 
@@ -1487,7 +1477,7 @@ int Tablet::ReadPosition() {
 
 		reportData.pressure = data[6] | (data[7] << 8);
 
-		if (settings.reportLength >= 12) {
+		if (reportLen >= 12) {
 
 			reportData.x |= data[10] << 16;
 
@@ -1517,13 +1507,13 @@ int Tablet::ReadPosition() {
 
 		reportData.pressure = data[6] | (data[7] << 8);
 
-		if (settings.reportLength >= 10) {
+		if (reportLen >= 10) {
 
 			reportData.pressure &= 0x1FFF;
 
 		}
 
-		if (settings.reportLength >= 12) {
+		if (reportLen >= 12) {
 
 			reportData.x |= data[10] << 16;
 
@@ -1645,7 +1635,7 @@ int Tablet::ReadPosition() {
 
 	else if (settings.type == TabletSettings::TypeWacomIntuos4) {
 
-		if (settings.reportLength == 11 && settings.reportOffset == 0) {
+		if (reportLen == 11 && settings.reportOffset == 0) {
 
 			data = buffer + 1;
 
@@ -2043,9 +2033,9 @@ int Tablet::ReadPosition() {
 
 		reportData.buttons = data[1] & ~0x01;
 
-		reportData.x = (ReadBe16(data, 2) << 1) | ((data[9] >> 1) & 1);
+		reportData.x = ((data[2] * 0x100 + data[3]) << 1) | ((data[9] >> 1) & 1);
 
-		reportData.y = (ReadBe16(data, 4) << 1) | (data[9] & 1);
+		reportData.y = ((data[4] * 0x100 + data[5]) << 1) | (data[9] & 1);
 
 		reportData.pressure = (data[6] << 3) | ((data[7] & 0xC0) >> 5) | (data[1] & 1);
 
@@ -2235,7 +2225,7 @@ int Tablet::ReadPosition() {
 
 
 
-bool Tablet::Read(void *buffer, int length) {
+bool Tablet::Read(void *buffer, int length, bool logDebug) {
 
 	if (!isOpen) return false;
 
@@ -2261,7 +2251,7 @@ bool Tablet::Read(void *buffer, int length) {
 
 	}
 
-	if (debugEnabled && status) {
+	if (logDebug && status) {
 
 		LOG_DEBUGBUFFER(buffer, length, "Read: ");
 

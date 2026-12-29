@@ -123,7 +123,7 @@ void VMulti::SetMonitorInfo(double primaryWidth, double primaryHeight, double vi
 	monitorInfoLocked = true;
 }
 
-void VMulti::CreateReport(BYTE buttons, double x, double y, double pressure) {
+void VMulti::CreateReport(BYTE buttons, double x, double y, double pressure, bool positionValid) {
 	double dx, dy, distance;
 	memset(reportBuffer, 0, sizeof(reportBuffer));
 
@@ -155,7 +155,18 @@ void VMulti::CreateReport(BYTE buttons, double x, double y, double pressure) {
 
 	else if (mode == VMulti::ModeRelativeMouse) {
 
-		if (relativeData.firstReport) {
+		if (!positionValid) {
+			// Invalid packets (pen out of proximity, rejected report) must not
+			// consume the pending baseline reset or update lastPosition. Only
+			// button releases are emitted; the next valid packet re-syncs the
+			// baseline so re-entering the tablet does not jump the cursor.
+			relativeData.accumX = 0;
+			relativeData.accumY = 0;
+			relativeData.firstReport = true;
+			dx = 0;
+			dy = 0;
+		}
+		else if (relativeData.firstReport) {
 			relativeData.firstReport = false;
 			ResetRelativeData(x, y);
 			dx = 0;
@@ -189,7 +200,9 @@ void VMulti::CreateReport(BYTE buttons, double x, double y, double pressure) {
 		if (intMoveY > 500) intMoveY = 500;
 		if (intMoveY < -500) intMoveY = -500;
 
-		relativeData.lastPosition.Set(x, y);
+		if (positionValid) {
+			relativeData.lastPosition.Set(x, y);
+		}
 
 		INPUT input = { 0 };
 		input.type = INPUT_MOUSE;
