@@ -542,7 +542,7 @@
 </p>
 
 <p>
-  Open an issue on <a href="https://github.com/silentlag/AetherGUI/issues">GitHub</a> or reach out on Discord <strong>silentlag</strong>. Include <code>AetherGUI.log</code>, your tablet model, and a short description of what you tried.
+  Open an issue on <a href="https://github.com/silentlag/AetherGUI/issues">GitHub</a> or reach out on Discord <strong>lullavyn</strong>. Include <code>AetherGUI.log</code>, your tablet model, and a short description of what you tried.
 </p>
 
 <br/>
